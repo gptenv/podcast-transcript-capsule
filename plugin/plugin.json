@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "podcast-transcript-capsule",
+  "version": "1.0.1",
+  "description": "Inspect podcast RSS feeds, search publisher-provided captions, and build LoaF, PNGSpeak, and gptgif transcript capsules.",
+  "author": { "name": "gptenv" },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Podcast Transcript Capsule",
+        "shortDescription": "Podcast transcript search",
+        "longDescription": "Inspect publisher-provided RSS transcript links, search WebVTT and SubRip captions, and create bounded portable LoaF archives with PNGSpeak and gptgif visual shards.",
+        "developerName": "gptenv",
+        "category": "Entertainment",
+        "capabilities": ["Interactive"],
+        "defaultPrompt": "Inspect this podcast RSS feed for transcripts and help me build a searchable capsule."
+      }
+    }
+  }
+}
