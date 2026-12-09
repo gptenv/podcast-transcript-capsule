@@ -14,21 +14,23 @@ export function validateFeedUrl(value) {
   if (url.protocol !== 'https:') throw new Error('Podcast feeds and transcript files must use HTTPS.');
   return url;
 }
-function getTranscriptLinks(item) {
-  return arr(item['podcast:transcript']).map(link => ({
+function getTranscriptLinks(item, prefixes) {
+  const links = prefixes.flatMap(prefix => arr(item[`${prefix}:transcript`]));
+  return links.map(link => ({
     url: text(link?.['@_url']), type: text(link?.['@_type']).toLowerCase(), language: text(link?.['@_language']), rel: text(link?.['@_rel']).toLowerCase(),
   })).filter(link => link.url && (!link.rel || link.rel === 'captions'));
 }
 export function parsePodcastFeed(xml, feedUrl) {
-  if (typeof xml !== 'string' || new TextEncoder().encode(xml).length > LIMITS.feedBytes) throw new Error('RSS feed must be text within the 1 MiB limit.');
+  if (typeof xml !== 'string' || new TextEncoder().encode(xml).length > LIMITS.feedBytes) throw new Error(`RSS feed must be text within the ${LIMITS.feedBytes}-byte limit.`);
   if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xml)) throw new Error('RSS DTD and entity declarations are not supported.');
   if (XMLValidator.validate(xml) !== true) throw new Error('RSS XML is malformed.');
   const doc = parser.parse(xml), channel = doc?.rss?.channel;
   if (!channel) throw new Error('Expected an RSS 2.0 channel.');
   const base = validateFeedUrl(feedUrl);
+  const prefixes = [...xml.matchAll(/xmlns:([\w.-]+)\s*=\s*['"]https:\/\/podcastindex\.org\/namespace\/1\.0\/?['"]/gi)].map(match => match[1]);
   return arr(channel.item).map((item, index) => ({
     index: index + 1, title: text(item.title) || `Episode ${index + 1}`, guid: text(item.guid?.['#text'] ?? item.guid), published: text(item.pubDate),
-    transcriptLinks: getTranscriptLinks(item).map(link => {
+    transcriptLinks: getTranscriptLinks(item, prefixes).map(link => {
       const url = validateFeedUrl(new URL(link.url, base).href);
       return { ...link, url: url.href, format: /vtt/i.test(link.type) || /\.vtt(?:$|[?#])/i.test(url.pathname) ? 'vtt' : /subrip|srt/i.test(link.type) || /\.srt(?:$|[?#])/i.test(url.pathname) ? 'srt' : null };
     }).filter(link => link.format),

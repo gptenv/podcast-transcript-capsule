@@ -25,6 +25,10 @@ test('extracts transcript links only and rejects XML DTD/entity declarations', (
   assert.throws(() => parsePodcastFeed('<!DOCTYPE x [<!ENTITY e "bad">]><rss/>', feedUrl), /DTD/);
   assert.throws(() => parsePodcastFeed('<rss>', feedUrl), /malformed/);
 });
+test('recognizes alternate prefixes bound to the Podcasting 2.0 namespace', () => {
+  const aliased = xml.replaceAll('podcast:', 'p2:').replace('xmlns:podcast=', 'xmlns:p2=');
+  assert.equal(parsePodcastFeed(aliased, feedUrl)[0].transcriptLinks[0].url, 'https://pod.example.com/one.vtt');
+});
 test('inspects and builds a portable LoaF capsule with caption matches and both visual carriers', async () => {
   const inspected = await inspectFeed(feedUrl, { fetcher: mockFetch });
   assert.equal(inspected.episodes[0].title, 'Episode One');
