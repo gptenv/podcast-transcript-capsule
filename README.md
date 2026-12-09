@@ -8,7 +8,7 @@ A Cloudflare Worker MCP service that turns publisher-provided podcast RSS transc
 - Checks each origin's `robots.txt` before fetching its feed or transcript.
 - Rejects XML DTD/entity declarations, bounds feeds at 4 MiB and transcript sizes, and parses transcript text locally.
 - Does not fetch audio, transcribe, store requests, send cookies, or execute content.
-- Free preview captures up to three transcript excerpts (64 KiB each, 128 KiB total) and marks partial excerpts in the manifest; their SHA-256 covers the exact excerpt bytes included in the archive; paid builds support up to twelve complete transcripts (256 KiB each, 1 MiB total).
+- Free preview captures up to three transcript excerpts (64 KiB each, 128 KiB total) and marks partial excerpts in the manifest; their SHA-256 covers the exact excerpt bytes included in the archive; paid builds support up to twelve complete transcripts (200 KiB per file, 200 KiB total, subject to the LoaF encoder size ceiling).
 - x402 costs $0.10 USDC on Base. Stripe Checkout is available only when `STRIPE_SECRET_KEY` is configured. Manual payment addresses are for direct payments and do not automatically grant API access.
 
 ## Run

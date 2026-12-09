@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { validatePublicPageUrl, robotsAllows, readLimited } from './public-page.mjs';
 import { parseCaptionCues } from './caption-audit.mjs';
 
-export const LIMITS = Object.freeze({ feedBytes: 4 * 1024 * 1024, freeTranscriptBytes: 64 * 1024, paidTranscriptBytes: 256 * 1024, freeTotalBytes: 128 * 1024, paidTotalBytes: 1024 * 1024, freeEpisodes: 3, paidEpisodes: 12, timeoutMs: 8000 });
+export const LIMITS = Object.freeze({ feedBytes: 4 * 1024 * 1024, freeTranscriptBytes: 64 * 1024, paidTranscriptBytes: 200 * 1024, freeTotalBytes: 128 * 1024, paidTotalBytes: 200 * 1024, freeEpisodes: 3, paidEpisodes: 12, timeoutMs: 8000 });
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', removeNSPrefix: false, processEntities: false, parseTagValue: false, trimValues: true, isArray: name => name === 'item' || name === 'podcast:transcript' });
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 1000) : '';
@@ -88,7 +88,7 @@ export async function buildTranscriptCapsule(feedUrl, { queries = [], maxEpisode
   const { buildCaptionSearchKit } = await import('./caption-search.mjs');
   const sourceAssets = assets.map(a => ({ captionFilename: a.filename, sourceFilename: `episode-${a.episode}.transcript`, sourceSha256: a.sha256, sourceBytes: a.bytes }));
   const search = buildCaptionSearchKit({ files, queries: queries.length ? queries : ['\u0000'], sourceAssets });
-  const entries = [{ path: 'podcast-capsule/manifest.json', dataBase64: b64(JSON.stringify(manifest, null, 2) + '\n') }, ...files.map(f => ({ path: `captions/${f.filename}`, dataBase64: b64(f.content) })), ...search.archiveFiles.map(f => ({ path: `search/${f.path}`, dataBase64: f.dataBase64 }))];
+  const entries = [{ path: 'podcast-capsule/manifest.json', dataBase64: b64(JSON.stringify(manifest, null, 2) + '\n') }, ...files.map(f => ({ path: `captions/${f.filename}`, dataBase64: b64(f.content) }))];
   const { encodeLoafBundle, encodeLoafVisualShards } = await import('./binary-formats.mjs');
   const loaf = await encodeLoafBundle(entries);
   const output = { manifest, search: { matchCount: search.matchCount, totalCues: search.totalCues, matches: search.matches, queries }, loaf, visualShards: [] };
