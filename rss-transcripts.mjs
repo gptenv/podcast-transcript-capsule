@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { validatePublicPageUrl, robotsAllows, readLimited } from './public-page.mjs';
 import { parseCaptionCues } from './caption-audit.mjs';
 
-export const LIMITS = Object.freeze({ feedBytes: 1024 * 1024, transcriptBytes: 64 * 1024, totalBytes: 256 * 1024, freeEpisodes: 3, paidEpisodes: 12, timeoutMs: 8000 });
+export const LIMITS = Object.freeze({ feedBytes: 4 * 1024 * 1024, transcriptBytes: 64 * 1024, totalBytes: 256 * 1024, freeEpisodes: 3, paidEpisodes: 12, timeoutMs: 8000 });
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', removeNSPrefix: false, processEntities: false, parseTagValue: false, trimValues: true, isArray: name => name === 'item' || name === 'podcast:transcript' });
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const text = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 1000) : '';

@@ -6,7 +6,7 @@ A Cloudflare Worker MCP service that turns publisher-provided podcast RSS transc
 
 - HTTPS public hosts on the default port only; redirects are rejected.
 - Checks each origin's `robots.txt` before fetching its feed or transcript.
-- Rejects XML DTD/entity declarations, bounds feed and transcript sizes, and parses transcript text locally.
+- Rejects XML DTD/entity declarations, bounds feeds at 4 MiB and transcript sizes, and parses transcript text locally.
 - Does not fetch audio, transcribe, store requests, send cookies, or execute content.
 - Free preview is up to three episodes; paid endpoint permits up to twelve, 64 KiB per transcript and 256 KiB total.
 - x402 costs $0.10 USDC on Base. Stripe Checkout is available only when `STRIPE_SECRET_KEY` is configured. Manual payment addresses are for direct payments and do not automatically grant API access.
