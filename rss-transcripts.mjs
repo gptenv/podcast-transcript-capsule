@@ -1,0 +1,87 @@
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { createHash } from 'node:crypto';
+import { validatePublicPageUrl, robotsAllows, readLimited } from './public-page.mjs';
+import { parseCaptionCues } from './caption-audit.mjs';
+
+export const LIMITS = Object.freeze({ feedBytes: 1024 * 1024, transcriptBytes: 64 * 1024, totalBytes: 256 * 1024, freeEpisodes: 3, paidEpisodes: 12, timeoutMs: 8000 });
+const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', removeNSPrefix: false, processEntities: false, parseTagValue: false, trimValues: true, isArray: name => name === 'item' || name === 'podcast:transcript' });
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const text = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, 1000) : '';
+const arr = value => Array.isArray(value) ? value : value == null ? [] : [value];
+
+export function validateFeedUrl(value) {
+  const url = validatePublicPageUrl(value);
+  if (url.protocol !== 'https:') throw new Error('Podcast feeds and transcript files must use HTTPS.');
+  return url;
+}
+function getTranscriptLinks(item) {
+  return arr(item['podcast:transcript']).map(link => ({
+    url: text(link?.['@_url']), type: text(link?.['@_type']).toLowerCase(), language: text(link?.['@_language']), rel: text(link?.['@_rel']).toLowerCase(),
+  })).filter(link => link.url && (!link.rel || link.rel === 'captions'));
+}
+export function parsePodcastFeed(xml, feedUrl) {
+  if (typeof xml !== 'string' || new TextEncoder().encode(xml).length > LIMITS.feedBytes) throw new Error('RSS feed must be text within the 1 MiB limit.');
+  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xml)) throw new Error('RSS DTD and entity declarations are not supported.');
+  if (XMLValidator.validate(xml) !== true) throw new Error('RSS XML is malformed.');
+  const doc = parser.parse(xml), channel = doc?.rss?.channel;
+  if (!channel) throw new Error('Expected an RSS 2.0 channel.');
+  const base = validateFeedUrl(feedUrl);
+  return arr(channel.item).map((item, index) => ({
+    index: index + 1, title: text(item.title) || `Episode ${index + 1}`, guid: text(item.guid?.['#text'] ?? item.guid), published: text(item.pubDate),
+    transcriptLinks: getTranscriptLinks(item).map(link => {
+      const url = validateFeedUrl(new URL(link.url, base).href);
+      return { ...link, url: url.href, format: /vtt/i.test(link.type) || /\.vtt(?:$|[?#])/i.test(url.pathname) ? 'vtt' : /subrip|srt/i.test(link.type) || /\.srt(?:$|[?#])/i.test(url.pathname) ? 'srt' : null };
+    }).filter(link => link.format),
+  })).filter(episode => episode.transcriptLinks.length);
+}
+async function fetchBounded(url, limit, fetcher, signal) {
+  const target = validateFeedUrl(url), robotsUrl = new URL('/robots.txt', target);
+  let robots = '';
+  try {
+    const response = await fetcher(robotsUrl.href, { redirect: 'error', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)' } });
+    if (response.ok) robots = new TextDecoder().decode(await readLimited(response, 65536, 'robots.txt'));
+  } catch (error) { if (error?.name === 'AbortError') throw error; }
+  const permission = robotsAllows(robots, target, 'PodcastTranscriptCapsule');
+  if (!permission.allowed) throw new Error(`robots.txt disallows ${target.origin}${target.pathname}.`);
+  const response = await fetcher(target.href, { redirect: 'error', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)', accept: 'application/rss+xml, application/xml, text/xml, text/vtt, application/x-subrip, text/plain;q=0.8' } });
+  if (!response.ok) throw new Error(`Remote resource returned HTTP ${response.status}.`);
+  return readLimited(response, limit, 'Remote resource');
+}
+export async function inspectFeed(feedUrl, { fetcher = fetch } = {}) {
+  const url = validateFeedUrl(feedUrl), controller = new AbortController(), timeout = setTimeout(() => controller.abort(), LIMITS.timeoutMs);
+  try {
+    const bytes = await fetchBounded(url.href, LIMITS.feedBytes, fetcher, controller.signal);
+    const xml = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { feedUrl: url.href, feedSha256: sha256(bytes), episodes: parsePodcastFeed(xml, url.href), scope: 'Reads publisher-supplied RSS metadata and transcript links only; never downloads audio or transcribes.' };
+  } finally { clearTimeout(timeout); }
+}
+export async function buildTranscriptCapsule(feedUrl, { queries = [], maxEpisodes = LIMITS.freeEpisodes, fetcher = fetch, visual = true } = {}) {
+  if (!Number.isInteger(maxEpisodes) || maxEpisodes < 1 || maxEpisodes > LIMITS.paidEpisodes) throw new Error(`maxEpisodes must be between 1 and ${LIMITS.paidEpisodes}.`);
+  const inspected = await inspectFeed(feedUrl, { fetcher }), chosen = inspected.episodes.slice(0, maxEpisodes);
+  if (!chosen.length) throw new Error('No publisher-supplied .vtt or .srt transcript links were found.');
+  let total = 0; const files = [], assets = [];
+  for (const episode of chosen) {
+    const link = episode.transcriptLinks[0], controller = new AbortController(), timeout = setTimeout(() => controller.abort(), LIMITS.timeoutMs);
+    try {
+      const bytes = await fetchBounded(link.url, LIMITS.transcriptBytes, fetcher, controller.signal);
+      total += bytes.length; if (total > LIMITS.totalBytes) throw new Error(`Selected transcripts exceed ${LIMITS.totalBytes} bytes.`);
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const cues = parseCaptionCues(content, link.format);
+      if (!cues.length || cues.length > 5000) throw new Error(`${episode.title}: transcript has no valid cues or exceeds 5000 cues.`);
+      const filename = `episode-${String(episode.index).padStart(3, '0')}.${link.format}`;
+      const record = { filename, episode: episode.index, title: episode.title, guid: episode.guid, published: episode.published, transcriptUrl: link.url, language: link.language, mimeType: link.type, bytes: bytes.length, sha256: sha256(bytes), cueCount: cues.length };
+      assets.push(record); files.push({ filename, content });
+    } finally { clearTimeout(timeout); }
+  }
+  const manifest = { schemaVersion: 1, generatedAt: new Date().toISOString(), feedUrl: inspected.feedUrl, feedSha256: inspected.feedSha256, assets, scope: inspected.scope };
+  const { buildCaptionSearchKit } = await import('./caption-search.mjs');
+  const sourceAssets = assets.map(a => ({ captionFilename: a.filename, sourceFilename: `episode-${a.episode}.transcript`, sourceSha256: a.sha256, sourceBytes: a.bytes }));
+  const search = buildCaptionSearchKit({ files, queries: queries.length ? queries : ['\u0000'], sourceAssets });
+  const entries = [{ path: 'podcast-capsule/manifest.json', dataBase64: b64(JSON.stringify(manifest, null, 2) + '\n') }, ...files.map(f => ({ path: `captions/${f.filename}`, dataBase64: b64(f.content) })), ...search.archiveFiles.map(f => ({ path: `search/${f.path}`, dataBase64: f.dataBase64 }))];
+  const { encodeLoafBundle, encodeLoafVisualShards } = await import('./binary-formats.mjs');
+  const loaf = await encodeLoafBundle(entries);
+  const output = { manifest, search: { matchCount: search.matchCount, totalCues: search.totalCues, matches: search.matches, queries }, loaf, visualShards: [] };
+  if (visual) output.visualShards = { pngspeak: await encodeLoafVisualShards(loaf.text, 'pngspeak'), gptgif: await encodeLoafVisualShards(loaf.text, 'gptgif') };
+  return output;
+}
+function b64(value) { const bytes = new TextEncoder().encode(value); let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return btoa(binary); }

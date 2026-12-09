@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "podcast-transcript-capsule",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    "PAY_TO": "0x8CDcbCAC0453b1e94aFf0DDB552d409fea6b7F9F",
+    "PRICE_USDC": "100000",
+    "PAYMENT_NETWORK": "eip155:8453"
+  }
+}
