@@ -81,7 +81,13 @@ export async function buildTranscriptCapsule(feedUrl, { queries = [], maxEpisode
   const { encodeLoafBundle, encodeLoafVisualShards } = await import('./binary-formats.mjs');
   const loaf = await encodeLoafBundle(entries);
   const output = { manifest, search: { matchCount: search.matchCount, totalCues: search.totalCues, matches: search.matches, queries }, loaf, visualShards: [] };
-  if (visual) output.visualShards = { pngspeak: await encodeLoafVisualShards(loaf.text, 'pngspeak'), gptgif: await encodeLoafVisualShards(loaf.text, 'gptgif') };
+  if (visual) {
+    output.visualShards = {};
+    for (const format of ['pngspeak', 'gptgif']) {
+      try { output.visualShards[format] = await encodeLoafVisualShards(loaf.text, format); }
+      catch (error) { output.visualShards[format] = { available: false, reason: String(error?.message ?? error).slice(0, 200) }; }
+    }
+  }
   return output;
 }
 function b64(value) { const bytes = new TextEncoder().encode(value); let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte); return btoa(binary); }
