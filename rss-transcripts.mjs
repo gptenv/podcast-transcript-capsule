@@ -38,12 +38,14 @@ async function fetchBounded(url, limit, fetcher, signal) {
   const target = validateFeedUrl(url), robotsUrl = new URL('/robots.txt', target);
   let robots = '';
   try {
-    const response = await fetcher(robotsUrl.href, { redirect: 'error', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)' } });
+    const response = await fetcher(robotsUrl.href, { redirect: 'manual', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)' } });
+    if (response.status >= 300 && response.status < 400) throw new Error('robots.txt redirects are not followed.');
     if (response.ok) robots = new TextDecoder().decode(await readLimited(response, 65536, 'robots.txt'));
   } catch (error) { if (error?.name === 'AbortError') throw error; }
   const permission = robotsAllows(robots, target, 'PodcastTranscriptCapsule');
   if (!permission.allowed) throw new Error(`robots.txt disallows ${target.origin}${target.pathname}.`);
-  const response = await fetcher(target.href, { redirect: 'error', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)', accept: 'application/rss+xml, application/xml, text/xml, text/vtt, application/x-subrip, text/plain;q=0.8' } });
+  const response = await fetcher(target.href, { redirect: 'manual', signal, headers: { 'user-agent': 'PodcastTranscriptCapsule/1.0 (+https://github.com/gptenv/podcast-transcript-capsule)', accept: 'application/rss+xml, application/xml, text/xml, text/vtt, application/x-subrip, text/plain;q=0.8' } });
+  if (response.status >= 300 && response.status < 400) throw new Error('Remote redirects are not followed.');
   if (!response.ok) throw new Error(`Remote resource returned HTTP ${response.status}.`);
   return readLimited(response, limit, 'Remote resource');
 }
