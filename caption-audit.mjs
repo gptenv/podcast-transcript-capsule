@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export const CAPTION_BATCH_LIMITS={maxFiles:20,maxFileBytes:128*1024,maxTotalBytes:256*1024,freeFileBytes:64*1024};
+export const CAPTION_BATCH_LIMITS={maxFiles:20,maxFileBytes:256*1024,maxTotalBytes:1024*1024,freeFileBytes:64*1024};
 
 function timeMs(value){
   const match=String(value).match(/^(?:(\d{2,}):)?(\d{2}):(\d{2})[.,](\d{3})$/);

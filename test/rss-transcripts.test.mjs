@@ -38,3 +38,16 @@ test('inspects and builds a portable LoaF capsule with caption matches and both 
 test('honors robots disallow rules', async () => {
   await assert.rejects(inspectFeed(feedUrl, { fetcher: async url => new URL(url).pathname === '/robots.txt' ? new Response('User-agent: *\nDisallow: /feed.xml') : mockFetch(url) }), /robots.txt disallows/);
 });
+
+test('free preview truncates oversized transcripts at a safe excerpt boundary and marks provenance partial', async () => {
+  const largeTranscript = transcript + ('\n00:00:02.000 --> 00:00:03.000\nMore caption text.\n').repeat(1800);
+  const fetcher = async url => {
+    const path = new URL(url).pathname;
+    if (path === '/one.vtt') return new Response(largeTranscript, { status: 200 });
+    return mockFetch(url);
+  };
+  const result = await buildTranscriptCapsule(feedUrl, { queries: ['Hello'], maxEpisodes: 1, maxTranscriptBytes: 64 * 1024, maxTotalBytes: 128 * 1024, truncateTranscripts: true, fetcher });
+  assert.equal(result.manifest.assets[0].partial, true);
+  assert.ok(result.manifest.assets[0].bytes <= 64 * 1024);
+  assert.equal(result.search.matchCount, 1);
+});

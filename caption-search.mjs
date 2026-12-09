@@ -1,6 +1,6 @@
 import { auditCaptionBatch, parseCaptionCues } from './caption-audit.mjs';
 
-export const CAPTION_SEARCH_LIMITS = { maxFiles: 12, maxFileBytes: 64 * 1024, maxTotalBytes: 128 * 1024, maxCues: 5000, maxQueries: 50, maxQueryLength: 120, freeFileBytes: 64 * 1024 };
+export const CAPTION_SEARCH_LIMITS = { maxFiles: 12, maxFileBytes: 256 * 1024, maxTotalBytes: 1024 * 1024, maxCues: 5000, maxQueries: 50, maxQueryLength: 120, freeFileBytes: 64 * 1024 };
 const encoder = new TextEncoder();
 const base64 = value => btoa(unescape(encodeURIComponent(value)));
 const csv = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
